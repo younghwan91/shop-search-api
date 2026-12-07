@@ -2,14 +2,14 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/wordmark-dark.svg">
-  <img alt="shop-search-api" src="docs/images/brand/wordmark-light.svg" height="52">
+  <img alt="shop-search-api" src="docs/images/brand/wordmark-light.svg" width="275" height="52">
 </picture>
 
 # shop-search-api
 
-**떠리몰·무신사·29CM 상품 검색을 한 API로 묶은 Fastify 서비스입니다. 캐싱, 요청 제한, 브랜드 필터를 함께 제공하고, 떠리몰 새 상품은 디스코드로 알려 줍니다.**
+**캐싱·요청 제한·브랜드 필터를 갖춘 떠리몰·무신사·29CM 통합 검색 Fastify API**
 
-사이트마다 다른 검색 응답을 같은 JSON 형식으로 맞춰서, 같은 검색어를 여러 쇼핑몰에서 한 번에 찾을 수 있습니다.
+사이트마다 다른 검색 응답을 같은 JSON 형식으로 맞춰 한 번에 검색하고, 떠리몰 새 상품은 디스코드로 알려 줍니다.
 
 ![Node.js >=22](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
@@ -20,40 +20,25 @@
 
 </div>
 
-## 바로 해 보기
+## 빠른 시작
 
-키도 네트워크도 필요 없습니다. 쇼핑몰로는 요청이 한 번도 나가지 않고, 합성 데이터와 저장된 응답으로 서버가 뜹니다(Node.js 22 이상).
+Node.js 22 이상이 있으면 키나 네트워크 연결 없이 오프라인 데모 서버를 바로 띄울 수 있습니다.
 
 ```bash
 git clone https://github.com/younghwan91/shop-search-api && cd shop-search-api
 npm install && npm run demo      # http://127.0.0.1:3000
+# 다른 터미널에서 검색
+curl 'http://127.0.0.1:3000/search?q=%EB%9D%BC%EB%A9%B4&sources=thirtymall,musinsa,29cm'
 ```
 
-다른 터미널에서 세 곳을 한 번에 검색해 봅니다.
-
-```bash
-curl 'localhost:3000/search?q=%EB%9D%BC%EB%A9%B4&sources=thirtymall,musinsa,29cm'
-```
-
-떠리몰은 `demo/thirtymall.synthetic.json`의 합성 상품이고, 무신사·29CM은 `test/fixtures`에 저장된 응답이라 검색어와 상관없이 같은 결과가 나옵니다. 실제 쇼핑몰에 연결하려면 아래 빠른 시작을 따르세요.
-
-## 빠른 시작
-
-```bash
-npm install
-npm run dev          # tsx watch, http://localhost:3000
-npm test
-npm run build && npm start
-```
-
-설정은 환경변수로 합니다. 키와 기본값은 `.env.example`에 있으며, 서버(`npm run dev`·`npm start`)는 `.env`를 읽지 않으므로 환경변수로 넘기고 `npm run watch`는 `.env`를 읽습니다.
+`http://127.0.0.1:3000`에서 서버가 뜨고 세 쇼핑몰 검색 결과가 하나의 JSON 응답으로 돌아옵니다(떠리몰은 `demo/thirtymall.synthetic.json`의 합성 상품, 무신사·29CM은 `test/fixtures`에 저장된 응답). 실제 쇼핑몰 연동, 개발 서버(`npm run dev`), 빌드(`npm run build && npm start`), 테스트(`npm test`), 환경변수 설정은 [가이드의 개발과 실행](docs/guide.md#개발과-실행)을 참고하세요.
 
 ## 핵심 기능
 
 - **여러 쇼핑몰 검색**: `GET /search?sources=thirtymall,musinsa,29cm` 한 번으로 세 곳을 검색하고, 사이트별 결과를 같은 상품 형식으로 돌려줍니다. 한 곳이 실패해도 나머지 결과는 그대로 옵니다.
 - **정규화된 떠리몰 검색**: 할인가 계산, 소비기한, 프로모션 라벨, 재고 상태를 일관된 JSON 스키마로 정리합니다(`GET /search`, `GET /keywords/popular`).
 - **캐시와 요청 제한**: `CACHE_TTL_SECONDS` 기반 응답 캐싱과 IP당 요청 제한으로 업스트림 부하를 줄입니다.
-- **4단계 브랜드 필터**: `brands.json`의 `reject` → `always` → `exclude` → `include` 정규식 규칙으로 상품명 기반 정밀 필터링을 적용합니다.
+- **4단계 브랜드 필터**: `brands.json`의 `reject` → `always` → `exclude` → `include` 정규식 규칙으로 상품명을 걸러 냅니다.
 - **디스코드 새 상품 알림**: `npm run watch`가 `data/seen.json`과 비교해 처음 보는 상품만 웹훅으로 전송합니다(전송 실패 시 다음 실행에서 재전송).
 
 ## 엔드포인트
@@ -75,9 +60,10 @@ npm run build && npm start
 
 | 문서 | 내용 |
 |---|---|
-| [가이드](docs/guide.md) | 엔드포인트 스키마, 여러 쇼핑몰 검색, 디스코드 알림 설정, 브랜드 필터 규칙, 업스트림 메모 |
+| [가이드](docs/guide.md) | 개발과 실행, 엔드포인트 스키마, 여러 쇼핑몰 검색, 디스코드 알림 설정, 브랜드 필터 규칙, 업스트림 메모 |
 | [`.env.example`](.env.example) | 환경변수 키와 기본값 |
 | [`brands.example.json`](brands.example.json) | 브랜드 필터 설정 예시 |
+| [`deploy/crontab.simnode`](deploy/crontab.simnode) | `watch` 주기 실행용 crontab 예시 |
 
 ## 같은 저자의 도구
 
@@ -86,6 +72,10 @@ npm run build && npm start
 
 그 밖의 프로젝트는 [younghwan91 프로필](https://github.com/younghwan91)에서 볼 수 있습니다.
 
+## 기여하기
+
+버그 제보나 개선 제안은 [GitHub Issues](https://github.com/younghwan91/shop-search-api/issues)에 남겨 주세요. Pull Request를 보내기 전에 `npm run typecheck`와 `npm test`를 먼저 돌려 주세요.
+
 ## 라이선스
 
-MIT — [LICENSE](LICENSE) 참고.
+[MIT](LICENSE)

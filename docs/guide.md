@@ -4,11 +4,29 @@
 
 ## 목차
 
+- [개발과 실행](#개발과-실행)
 - [엔드포인트](#엔드포인트)
 - [여러 쇼핑몰 검색](#여러-쇼핑몰-검색)
 - [새 상품 알림 (디스코드)](#새-상품-알림-디스코드)
 - [브랜드 필터](#브랜드-필터)
 - [업스트림 메모](#업스트림-메모)
+
+## 개발과 실행
+
+Node.js 22 이상이 필요하다.
+
+```bash
+npm install
+npm run dev          # tsx watch, http://localhost:3000
+npm run typecheck    # TypeScript 타입 검사
+npm test             # Vitest 단위 테스트
+npm run build && npm start
+```
+
+설정은 환경변수로 한다. 키와 기본값은 [`.env.example`](../.env.example)에 있으며, 서버(`npm run dev`·`npm start`)는 `.env`를 읽지 않으므로 환경변수로 넘기고 `npm run watch`는 `.env`를 읽는다.
+
+- 오프라인 데모(`npm run demo`)는 키도 네트워크도 없이 합성 데이터(`demo/thirtymall.synthetic.json`)와 저장된 응답(`test/fixtures`)으로 서버를 띄운다. 실행 방법은 [README 빠른 시작](../README.md#빠른-시작) 참고.
+- 디스코드 알림 정기 실행용 crontab 예시는 [`deploy/crontab.simnode`](../deploy/crontab.simnode)에 있다. `npm run build` 후 `node dist/watch.js`를 cron으로 실행한다.
 
 ## 엔드포인트
 
