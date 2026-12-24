@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchJson } from "../src/sources/http.js";
 import { productToItem, thirtymallSource } from "../src/sources/thirtymall.js";
-import { toProduct, UpstreamError, type SearchParams } from "../src/shopby.js";
+import { toProduct, type SearchParams } from "../src/shopby.js";
+import { UpstreamError } from "../src/upstream.js";
 import { shopbyProduct } from "./fixtures.js";
 import { musinsaSource } from "../src/sources/musinsa.js";
 import { SourceError } from "../src/sources/types.js";
@@ -56,7 +57,7 @@ describe("fetchJson", () => {
 
   it("네트워크 실패면 504", async () => {
     const f = vi.fn(async () => Promise.reject(new Error("ECONNRESET")));
-    const err = await fetchJson(new URL("https://x.test/"), {}, f as unknown as typeof fetch).catch((e) => e);
+    const err = await fetchJson<never>(new URL("https://x.test/"), {}, f as unknown as typeof fetch).catch((e) => e);
     expect(err).toBeInstanceOf(UpstreamError);
     expect(err.status).toBe(504);
   });

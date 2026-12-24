@@ -29,7 +29,6 @@ export function thirtymallSource(client: Pick<ShopbyClient, "search">): Source {
     label: "떠리몰",
     sorts: COMMON_SORTS,
     maxPage: 500,
-    maxSize: 100,
     async search({ q, sort, page, size }) {
       const res = await client.search({ q, sort: SORT_MAP[sort], page, size });
       return { totalCount: res.totalCount, items: res.items.map(productToItem) };

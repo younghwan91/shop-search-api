@@ -5,6 +5,7 @@
  * 검색어와 상관없이 같은 고정 응답이 나오는 곳은 무신사·29CM 이다.
  */
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const read = (rel: string) => JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
 const thirtymall = read("../demo/thirtymall.synthetic.json");
@@ -37,7 +38,7 @@ export const demoFetch: typeof fetch = async (input) => {
   throw new Error(`demo mode: network access to ${url.hostname} is blocked`);
 };
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   globalThis.fetch = demoFetch;
   process.env.BRANDS_FILE ??= "brands.example.json";
   process.env.HOST ??= "127.0.0.1";

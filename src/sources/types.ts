@@ -40,7 +40,6 @@ export interface Source {
   sorts: readonly CommonSort[];
   /** 지원하는 마지막 페이지. 제한이 없으면 null */
   maxPage: number | null;
-  maxSize: number;
   search(p: SourceSearchParams): Promise<SourceResult>;
 }
 

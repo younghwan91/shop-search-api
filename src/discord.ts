@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import { normalizeHttpUrl, type Product } from "./shopby.js";
+import { describeError } from "./upstream.js";
 
 type Fetch = typeof fetch;
 
@@ -122,12 +123,15 @@ export async function notifyDiscord(
     // 디스코드는 400과 함께 위치만 알려준다({"embeds":["0"]}). 보내기 전에 어디가 틀렸는지 남긴다.
     const problems = embedProblems(embeds, content);
     if (problems.length > 0) throw new Error(`discord payload invalid: ${problems.join("; ").slice(0, 500)}`);
+    // 웹훅 URL 은 비밀값이라 오류 메시지에 넣지 않는다(형식이 틀리면 fetch 가 URL 전체를 메시지에 담는다)
     const post = () =>
       fetchImpl(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content, embeds }),
         signal: AbortSignal.timeout(10_000),
+      }).catch((err: unknown) => {
+        throw new Error(`discord webhook request failed: ${describeError(err).replaceAll(webhookUrl, "<webhook url>")}`);
       });
     let res = await post();
     for (let retry = 0; res.status === 429 && retry < MAX_RETRIES; retry++) {

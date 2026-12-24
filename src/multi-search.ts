@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { matchesBrand, type BrandRule } from "./brands.js";
+import { BRAND_HINT, matchesBrand, type BrandRule } from "./brands.js";
 import type { TtlCache } from "./cache.js";
-import { UpstreamError } from "./shopby.js";
 import {
   COMMON_SORTS,
   SOURCE_IDS,
   SourceError,
-  type CommonSort,
   type Item,
   type Source,
   type SourceId,
@@ -18,18 +16,10 @@ export type MultiSearchResult =
   | { source: SourceId; ok: true; totalCount: number | null; excludedCount?: number; items: Item[] }
   | { source: SourceId; ok: false; error: "unsupported_sort" | "unsupported_page" | "upstream_error"; message: string };
 
-export interface MultiSearchResponse {
-  query: string;
-  sort: CommonSort;
-  page: number;
-  size: number;
-  brand?: string;
-  results: MultiSearchResult[];
-}
-
 /** "musinsa, 29cm,musinsa" → ["musinsa", "29cm"]. 모르는 값이나 빈 목록이면 400. */
 const sourcesSchema = z
   .string()
+  .max(100)
   .transform((raw) => [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))])
   .pipe(z.array(z.enum(SOURCE_IDS)).min(1, "sources is empty"));
 
@@ -38,7 +28,7 @@ export const multiSearchQuery = (brandKeys: (b: string) => boolean) =>
     q: z.string().trim().min(1, "q is required").max(100),
     sources: sourcesSchema,
     sort: z.enum(COMMON_SORTS).default("relevance"),
-    brand: z.string().refine(brandKeys, "unknown brand").optional(),
+    brand: z.string().refine(brandKeys, `unknown brand (${BRAND_HINT})`).optional(),
     page: z.coerce.number().int().min(1).max(500).default(1),
     size: z.coerce.number().int().min(1).max(100).default(20),
   });
@@ -65,7 +55,6 @@ export async function searchSources(
     if (r.status === "rejected") {
       const err = r.reason as Error;
       if (err instanceof SourceError) return { source, ok: false, error: err.code, message: err.message };
-      if (err instanceof UpstreamError) return { source, ok: false, error: "upstream_error", message: err.message };
       return { source, ok: false, error: "upstream_error", message: String(err?.message ?? err) };
     }
     const { totalCount, items } = r.value;

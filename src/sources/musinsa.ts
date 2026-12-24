@@ -1,4 +1,4 @@
-import { UpstreamError } from "../shopby.js";
+import { UpstreamError, requireArray } from "../upstream.js";
 import { fetchJson } from "./http.js";
 import { COMMON_SORTS, SourceError, type CommonSort, type Item, type Source } from "./types.js";
 
@@ -52,7 +52,6 @@ export function musinsaSource(fetchImpl: typeof fetch = fetch): Source {
     label: "무신사",
     sorts: COMMON_SORTS,
     maxPage: 1,
-    maxSize: 100,
     async search({ q, sort, page, size }) {
       if (page > 1) throw new SourceError("unsupported_page", "musinsa supports page 1 only");
       const url = new URL(SEARCH_URL);
@@ -63,10 +62,10 @@ export function musinsaSource(fetchImpl: typeof fetch = fetch): Source {
       url.searchParams.set("size", String(size));
       url.searchParams.set("caller", "SEARCH");
       const body = await fetchJson<MusinsaResponse>(url, {}, fetchImpl);
-      if (body.meta?.result !== "SUCCESS" || !body.data) {
-        throw new UpstreamError(502, `musinsa: ${body.meta?.message ?? "unexpected response"}`);
+      if (body?.meta?.result !== "SUCCESS" || !body.data) {
+        throw new UpstreamError(502, `musinsa: ${body?.meta?.message ?? "unexpected response"}`);
       }
-      return { totalCount: body.data.pagination.totalCount, items: body.data.list.map(toItem) };
+      return { totalCount: body.data.pagination?.totalCount ?? null, items: requireArray(body.data.list, "musinsa data.list").map(toItem) };
     },
   };
 }
