@@ -53,7 +53,7 @@ describe("기존 감시(크론) 고정", () => {
       webhookUrl: WEBHOOK,
     };
     const client = new ShopbyClient(config, up.fetchImpl);
-    const notify = (h: string, p: Parameters<typeof notifyDiscord>[2]) => notifyDiscord(WEBHOOK, h, p, up.fetchImpl);
+    const notify = (h: string, p: Parameters<typeof notifyDiscord>[2]) => notifyDiscord(WEBHOOK, h, p, { fetchImpl: up.fetchImpl });
 
     await runWatch(opts, client, notify);
     catalog = [

@@ -89,6 +89,12 @@ export interface SearchResult {
   items: Product[];
 }
 
+/** 검색 결과의 모든 페이지를 합친 것 */
+export interface FullSearchResult {
+  correctedQuery: string | null;
+  items: Product[];
+}
+
 export class UpstreamError extends Error {
   constructor(
     public status: number,
@@ -134,14 +140,17 @@ export class ShopbyClient {
   }
 
   /** 모든 페이지를 모아서 돌려준다. 업스트림 부담 때문에 maxPages에서 끊는다. */
-  async searchAll(q: string, sort: Sort, maxPages = 10): Promise<Product[]> {
-    const items: Product[] = [];
+  async searchAll(q: string, sort: Sort, maxPages = 10): Promise<FullSearchResult> {
+    // 페이지를 받는 사이 목록이 밀리면 같은 상품이 두 번 올 수 있어 id로 합친다
+    const byId = new Map<number, Product>();
+    let correctedQuery: string | null = null;
     for (let page = 1; page <= maxPages; page++) {
       const res = await this.search({ q, sort, page, size: 100 });
-      items.push(...res.items);
+      if (page === 1) correctedQuery = res.correctedQuery;
+      for (const p of res.items) byId.set(p.id, p);
       if (page >= res.pageCount) break;
     }
-    return items;
+    return { correctedQuery, items: [...byId.values()] };
   }
 
   async popularKeywords(): Promise<string[]> {

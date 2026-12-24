@@ -35,7 +35,10 @@ describe("runWatch 여러 검색어", () => {
   it("검색어마다 검색해서 상품 id로 합친다", async () => {
     const dir = await mkdtemp(join(tmpdir(), "watch-"));
     const opts: WatchOptions = { query: "a,b", brand: undefined, stateFile: join(dir, "s.json"), webhookUrl: "x" };
-    const searchAll = vi.fn(async (q: string) => (q === "a" ? [product(1, "x"), product(2, "y")] : [product(2, "y"), product(3, "z")]));
+    const searchAll = vi.fn(async (q: string) => ({
+      correctedQuery: null,
+      items: q === "a" ? [product(1, "x"), product(2, "y")] : [product(2, "y"), product(3, "z")],
+    }));
     const res = await runWatch(opts, { searchAll }, async () => {});
     expect(searchAll.mock.calls.map((c) => c[0])).toEqual(["a", "b"]);
     expect(res.total).toBe(3);
@@ -45,7 +48,7 @@ describe("runWatch 여러 검색어", () => {
 describe("runWatch", () => {
   let opts: WatchOptions;
   let catalog: Product[];
-  const client = { searchAll: vi.fn(async () => catalog) };
+  const client = { searchAll: vi.fn(async () => ({ correctedQuery: null, items: catalog })) };
 
   beforeEach(async () => {
     const dir = await mkdtemp(join(tmpdir(), "watch-"));
@@ -83,6 +86,20 @@ describe("runWatch", () => {
     expect(res.newProducts.map((p) => p.id)).toEqual([3]);
   });
 
+  it("일부만 전송되고 실패하면 다음에는 못 보낸 상품만 보낸다", async () => {
+    await runWatch(opts, client, async () => {});
+    catalog = [...catalog, product(3, "[에이크미] 볼캡"), product(5, "[에이크미] 양말")];
+
+    await expect(
+      runWatch(opts, client, async (_heading, products, onDelivered) => {
+        await onDelivered(products.slice(0, 1));
+        throw new Error("down");
+      }),
+    ).rejects.toThrow("down");
+    const res = await runWatch(opts, client, async () => {});
+    expect(res.newProducts.map((p) => p.id)).toEqual([5]);
+  });
+
   it("새 상품이 없으면 알리지 않는다", async () => {
     await runWatch(opts, client, async () => {});
     const notify = vi.fn(async () => {});
@@ -96,7 +113,9 @@ describe("notifyDiscord", () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     const items = Array.from({ length: 12 }, (_, i) => product(i + 1, `상품 ${i + 1}`));
 
-    await notifyDiscord("https://discord.example/webhook", "제목", items, fetchMock as unknown as typeof fetch);
+    await notifyDiscord("https://discord.example/webhook", "제목", items, {
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const bodies = fetchMock.mock.calls.map((c) => JSON.parse((c as unknown as [string, RequestInit])[1].body as string));
@@ -111,7 +130,7 @@ describe("notifyDiscord", () => {
   it("웹훅 오류면 예외", async () => {
     const fetchMock = vi.fn(async () => new Response("nope", { status: 404 }));
     await expect(
-      notifyDiscord("https://x", "t", [product(1, "a")], fetchMock as unknown as typeof fetch),
+      notifyDiscord("https://x", "t", [product(1, "a")], { fetchImpl: fetchMock as unknown as typeof fetch }),
     ).rejects.toThrow("404");
   });
 });
