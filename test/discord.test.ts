@@ -56,12 +56,57 @@ describe("notifyDiscord", () => {
       toProduct({ ...brokeProd, productNo: i + 1, productName: "나".repeat(300) }),
     );
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
-    await notifyDiscord("https://discord.test/hook", "🆕 새 상품 23개", products, fetchImpl as unknown as typeof fetch);
+    await notifyDiscord("https://discord.test/hook", "🆕 새 상품 23개", products, {
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     for (const [, init] of fetchImpl.mock.calls as unknown as [string, RequestInit][]) {
       const body = JSON.parse(init.body as string);
       expect(body.embeds.length).toBeLessThanOrEqual(DISCORD_LIMITS.embedsPerMessage);
       expect(embedProblems(body.embeds, body.content)).toEqual([]);
     }
+  });
+
+  const items = (n: number) => Array.from({ length: n }, (_, i) => toProduct(shopbyProduct({ productNo: i + 1 })));
+  const asFetch = (f: unknown) => f as typeof fetch;
+
+  it("429면 디스코드가 알려준 시간만큼 기다렸다가 같은 메시지를 다시 보낸다", async () => {
+    const replies = [
+      new Response(JSON.stringify({ message: "rate limited", retry_after: 1.5 }), { status: 429 }),
+      new Response(null, { status: 204 }),
+    ];
+    const fetchImpl = vi.fn(async () => replies.shift()!);
+    const sleep = vi.fn(async () => {});
+    await notifyDiscord("https://discord.test/hook", "t", items(1), { fetchImpl: asFetch(fetchImpl), sleep });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(1500);
+  });
+
+  it("429가 계속되면 포기하고 예외를 던진다", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 429 }));
+    await expect(
+      notifyDiscord("https://discord.test/hook", "t", items(1), { fetchImpl: asFetch(fetchImpl), sleep: async () => {} }),
+    ).rejects.toThrow("429");
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("보낸 묶음만 전송 완료로 알린다", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => new Response(null, { status: ++calls === 2 ? 500 : 204 }));
+    const delivered: number[] = [];
+    await expect(
+      notifyDiscord("https://discord.test/hook", "t", items(15), {
+        fetchImpl: asFetch(fetchImpl),
+        onDelivered: async (ps) => void delivered.push(...ps.map((p) => p.id)),
+      }),
+    ).rejects.toThrow("500");
+    expect(delivered).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+});
+
+describe("할인율 표시", () => {
+  it("반올림해서 0%가 되는 할인은 퍼센트를 빼고 보여준다", () => {
+    const e = productEmbed(toProduct(shopbyProduct({ salePrice: 10000, immediateDiscountAmt: 40 })));
+    expect(e.description).toBe("~~10,000원~~ → **9,960원**");
   });
 });

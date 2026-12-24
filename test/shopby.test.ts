@@ -72,3 +72,20 @@ describe("ShopbyClient.search", () => {
     );
   });
 });
+
+describe("ShopbyClient.searchAll", () => {
+  it("페이지 사이에 목록이 밀려 겹친 상품은 한 번만 담고, 고친 검색어를 남긴다", async () => {
+    const pages = [[3, 2], [2, 1]].map((ids) => ids.map((productNo) => shopbyProduct({ productNo })));
+    const fetchMock = vi.fn(async (url: URL) =>
+      Response.json({
+        totalCount: 4,
+        pageCount: 2,
+        items: pages[Number(url.searchParams.get("pageNumber")) - 1],
+        correctedKeyword: "라면",
+      }),
+    );
+    const res = await new ShopbyClient(config, fetchMock as unknown as typeof fetch).searchAll("fkaus", "newest");
+    expect(res.items.map((p) => p.id)).toEqual([3, 2, 1]);
+    expect(res.correctedQuery).toBe("라면");
+  });
+});

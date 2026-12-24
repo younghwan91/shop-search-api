@@ -64,12 +64,12 @@ describe("app", () => {
 
   it("brand를 주면 전체를 받아 걸러서 페이지를 나눈다", async () => {
     const product = (id: number, name: string) => ({ id, name, brand: null }) as never;
-    const searchAll = vi.fn(async () => [
+    const searchAll = vi.fn(async () => ({ correctedQuery: null, items: [
       product(1, "[ACME] 에이크미 맨투맨"),
       product(2, "[에이크미클럽] 부츠"),
       product(3, "[에이크미] 볼캡"),
       product(4, "[다른브랜드] 에이크미 스타일 셔츠"),
-    ]);
+    ] }));
     app = buildApp(config, { ...client, searchAll } as unknown as ShopbyClient, brands);
 
     const res = await app.inject({ url: "/search?q=a&brand=acme&sort=newest&size=1&page=2" });
@@ -87,5 +87,19 @@ describe("app", () => {
   it("GET /keywords/popular", async () => {
     const res = await app.inject({ url: "/keywords/popular" });
     expect(res.json()).toEqual({ keywords: ["치즈", "라면"] });
+  });
+
+  it("IP당 요청 수를 넘기면 429", async () => {
+    app = buildApp({ ...config, rateLimitPerMinute: 2 }, client as unknown as ShopbyClient, brands);
+    const codes = [];
+    for (let i = 0; i < 3; i++) codes.push((await app.inject({ url: "/search?q=a" })).statusCode);
+    expect(codes).toEqual([200, 200, 429]);
+  });
+
+  it("brand 검색도 업스트림이 고친 검색어를 알려준다", async () => {
+    const searchAll = vi.fn(async () => ({ correctedQuery: "라면", items: [] }));
+    app = buildApp(config, { ...client, searchAll } as unknown as ShopbyClient, brands);
+    const res = await app.inject({ url: "/search?q=fkaus&brand=acme" });
+    expect(res.json()).toMatchObject({ query: "fkaus", correctedQuery: "라면", totalCount: 0 });
   });
 });

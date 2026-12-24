@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { normalizeHttpUrl, type Product } from "./shopby.js";
 
 type Fetch = typeof fetch;
@@ -34,7 +35,7 @@ export const embedUrl = (raw: string | null | undefined) => (raw ? (normalizeHtt
 export function productEmbed(p: Product): DiscordEmbed {
   const price =
     p.discountedPrice < p.price
-      ? `~~${won(p.price)}~~ → **${won(p.discountedPrice)}** (${p.discountRate}%)`
+      ? `~~${won(p.price)}~~ → **${won(p.discountedPrice)}**${p.discountRate > 0 ? ` (${p.discountRate}%)` : ""}`
       : `**${won(p.price)}**`;
   const thumbnail = embedUrl(p.imageUrl);
   return {
@@ -90,11 +91,29 @@ export function embedProblems(embeds: DiscordEmbed[], content?: string): string[
   return out;
 }
 
+/** 429를 받았을 때 다시 보내는 횟수와 한 번에 기다리는 최대 시간 */
+const MAX_RETRIES = 3;
+const MAX_RETRY_WAIT_MS = 60_000;
+
+/** 디스코드가 알려준 대기 시간(초 단위 retry_after). 읽을 수 없으면 1초 */
+async function retryWaitMs(res: Response): Promise<number> {
+  const body = (await res.json().catch(() => null)) as { retry_after?: unknown } | null;
+  const seconds = Number(body?.retry_after ?? res.headers.get("retry-after") ?? 1);
+  return Math.min(Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1000) : 1000, MAX_RETRY_WAIT_MS);
+}
+
+export interface NotifyOptions {
+  fetchImpl?: Fetch;
+  sleep?: (ms: number) => Promise<unknown>;
+  /** 메시지 하나가 전송될 때마다 거기 담긴 상품으로 부른다 */
+  onDelivered?: (products: Product[]) => Promise<void>;
+}
+
 export async function notifyDiscord(
   webhookUrl: string,
   heading: string,
   products: Product[],
-  fetchImpl: Fetch = fetch,
+  { fetchImpl = fetch, sleep = setTimeout, onDelivered }: NotifyOptions = {},
 ): Promise<void> {
   for (let i = 0; i < products.length; i += DISCORD_LIMITS.embedsPerMessage) {
     const chunk = products.slice(i, i + DISCORD_LIMITS.embedsPerMessage);
@@ -103,15 +122,22 @@ export async function notifyDiscord(
     // 디스코드는 400과 함께 위치만 알려준다({"embeds":["0"]}). 보내기 전에 어디가 틀렸는지 남긴다.
     const problems = embedProblems(embeds, content);
     if (problems.length > 0) throw new Error(`discord payload invalid: ${problems.join("; ").slice(0, 500)}`);
-    const res = await fetchImpl(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content, embeds }),
-      signal: AbortSignal.timeout(10_000),
-    });
+    const post = () =>
+      fetchImpl(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, embeds }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    let res = await post();
+    for (let retry = 0; res.status === 429 && retry < MAX_RETRIES; retry++) {
+      await sleep(await retryWaitMs(res));
+      res = await post();
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(`discord webhook ${res.status}: ${text.slice(0, 200)}`);
     }
+    await onDelivered?.(chunk);
   }
 }

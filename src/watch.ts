@@ -43,6 +43,13 @@ export function findNew(current: Product[], seenIds: Iterable<number>): Product[
     .sort((a, b) => (a.registeredAt ?? "").localeCompare(b.registeredAt ?? ""));
 }
 
+/** 여러 번에 나눠 보내면 보낸 묶음마다 onDelivered 를 부른다 */
+export type Notify = (
+  heading: string,
+  products: Product[],
+  onDelivered: (products: Product[]) => Promise<void>,
+) => Promise<void>;
+
 export interface WatchResult {
   firstRun: boolean;
   total: number;
@@ -51,18 +58,18 @@ export interface WatchResult {
 
 /**
  * 한 번 확인한다. 첫 실행은 현재 상품을 기준선으로 저장만 하고 알리지 않는다.
- * 알림 전송에 실패하면 상태를 저장하지 않아 다음 실행에서 다시 보낸다.
+ * 상품은 전송된 묶음만 본 것으로 저장한다. 중간에 실패하면 못 보낸 상품만 다음 실행에서 다시 보낸다.
  */
 export async function runWatch(
   opts: WatchOptions,
   client: Pick<ShopbyClient, "searchAll">,
-  notify: (heading: string, products: Product[]) => Promise<void>,
+  notify: Notify,
 ): Promise<WatchResult> {
   // 떠리몰 검색은 붙여 쓴 단어("에이크미정품")를 부분 검색어("에이크미")로 못 찾아서,
   // 쉼표로 나눈 검색어마다 검색해 상품 id로 합친다
   const byId = new Map<number, Product>();
   for (const q of splitQueries(opts.query)) {
-    for (const p of await client.searchAll(q, "newest")) byId.set(p.id, p);
+    for (const p of (await client.searchAll(q, "newest")).items) byId.set(p.id, p);
   }
   const all = [...byId.values()];
   const current = opts.brand ? all.filter((p) => matchesBrand(p, opts.brand!)) : all;
@@ -73,14 +80,19 @@ export async function runWatch(
     return { firstRun: true, total: current.length, newProducts: [] };
   }
 
+  // 내려간 상품 id도 남겨둔다. 다시 올라와도 새 상품으로 치지 않는다.
+  const seenIds = new Set(state.seenIds);
+  const markSeen = async (products: Product[]) => {
+    for (const p of products) seenIds.add(p.id);
+    await saveState(opts.stateFile, { seenIds: [...seenIds] });
+  };
+
   const newProducts = findNew(current, state.seenIds);
   if (newProducts.length > 0) {
     const label = opts.brand?.label ?? splitQueries(opts.query).join(", ");
-    await notify(`🆕 떠리몰 ${label} 새 상품 ${newProducts.length}개`, newProducts);
+    await notify(`🆕 떠리몰 ${label} 새 상품 ${newProducts.length}개`, newProducts, markSeen);
   }
-  // 내려간 상품 id도 남겨둔다. 다시 올라와도 새 상품으로 치지 않는다.
-  const seenIds = [...new Set([...state.seenIds, ...current.map((p) => p.id)])];
-  await saveState(opts.stateFile, { seenIds });
+  await markSeen(current);
   return { firstRun: false, total: current.length, newProducts };
 }
 
@@ -107,12 +119,12 @@ async function main() {
   const dryRun = process.argv.includes("--dry-run");
   if (!opts.webhookUrl && !dryRun) throw new Error("DISCORD_WEBHOOK_URL is not set (.env)");
 
-  const notify = dryRun
-    ? async (heading: string, products: Product[]) => {
+  const notify: Notify = dryRun
+    ? async (heading, products) => {
         console.log(heading);
         for (const p of products) console.log(` - ${p.registeredAt} ${p.name} ${p.url}`);
       }
-    : (heading: string, products: Product[]) => notifyDiscord(opts.webhookUrl!, heading, products);
+    : (heading, products, onDelivered) => notifyDiscord(opts.webhookUrl!, heading, products, { onDelivered });
 
   const result = await runWatch(opts, new ShopbyClient(config), notify);
   const now = new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
