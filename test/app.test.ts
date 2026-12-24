@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { compileBrands } from "../src/brands.js";
-import { UpstreamError, type ShopbyClient } from "../src/shopby.js";
+import type { ShopbyClient } from "../src/shopby.js";
+import { UpstreamError } from "../src/upstream.js";
 import example from "../brands.example.json" with { type: "json" };
 
 const config = { ...loadConfig({}), rateLimitPerMinute: 1000 };
@@ -89,11 +90,23 @@ describe("app", () => {
     expect(res.json()).toEqual({ keywords: ["치즈", "라면"] });
   });
 
+  it("페이지·개수·정렬이 다르면 캐시를 나눠 쓴다", async () => {
+    for (const extra of ["", "&page=2", "&size=5", "&sort=newest"]) await app.inject({ url: `/search?q=a${extra}` });
+    expect(client.search).toHaveBeenCalledTimes(4);
+
+    const searchAll = vi.fn(async () => ({ correctedQuery: null, items: [] }));
+    app = buildApp(config, { ...client, searchAll } as unknown as ShopbyClient, brands);
+    for (const extra of ["", "&sort=newest"]) await app.inject({ url: `/search?q=a&brand=acme${extra}` });
+    expect(searchAll).toHaveBeenCalledTimes(2);
+  });
+
   it("IP당 요청 수를 넘기면 429", async () => {
     app = buildApp({ ...config, rateLimitPerMinute: 2 }, client as unknown as ShopbyClient, brands);
     const codes = [];
     for (let i = 0; i < 3; i++) codes.push((await app.inject({ url: "/search?q=a" })).statusCode);
     expect(codes).toEqual([200, 200, 429]);
+    // 상태 확인은 제한에 걸리지 않는다
+    expect((await app.inject({ url: "/health" })).statusCode).toBe(200);
   });
 
   it("brand 검색도 업스트림이 고친 검색어를 알려준다", async () => {

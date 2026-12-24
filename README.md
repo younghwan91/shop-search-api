@@ -29,9 +29,11 @@ git clone https://github.com/younghwan91/shop-search-api && cd shop-search-api
 npm install && npm run demo      # http://127.0.0.1:3000
 # 다른 터미널에서 검색
 curl 'http://127.0.0.1:3000/search?q=%EB%9D%BC%EB%A9%B4&sources=thirtymall,musinsa,29cm'
+# 한글 검색어를 그대로 쓰려면 curl이 인코딩하게 합니다
+curl -G 'http://127.0.0.1:3000/search' --data-urlencode 'q=라면'
 ```
 
-`http://127.0.0.1:3000`에서 서버가 뜨고 세 쇼핑몰 검색 결과가 하나의 JSON 응답으로 돌아옵니다(떠리몰은 `demo/thirtymall.synthetic.json`의 합성 상품, 무신사·29CM은 `test/fixtures`에 저장된 응답). 실제 쇼핑몰 연동, 개발 서버(`npm run dev`), 빌드(`npm run build && npm start`), 테스트(`npm test`), 환경변수 설정은 [가이드의 개발과 실행](docs/guide.md#개발과-실행)을 참고하세요.
+`http://127.0.0.1:3000`에서 서버가 뜨고 세 쇼핑몰 검색 결과가 하나의 JSON 응답으로 돌아옵니다(떠리몰은 `demo/thirtymall.synthetic.json`의 합성 상품, 무신사·29CM은 `test/fixtures`에 저장된 응답이라 검색어와 상관없이 같은 상품). 실제 쇼핑몰 연동, 개발 서버(`npm run dev`), 빌드(`npm run build && npm start`), 테스트(`npm test`), 환경변수 설정은 [가이드의 개발과 실행](docs/guide.md#개발과-실행)을 참고하세요.
 
 ## 핵심 기능
 

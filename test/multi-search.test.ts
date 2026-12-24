@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { compileBrands } from "../src/brands.js";
 import { loadConfig } from "../src/config.js";
-import { UpstreamError, type ShopbyClient } from "../src/shopby.js";
+import type { ShopbyClient } from "../src/shopby.js";
+import { UpstreamError } from "../src/upstream.js";
 import {
   COMMON_SORTS,
   SourceError,
@@ -32,7 +33,7 @@ const item = (source: SourceId, id: string, name: string, brand: string | null =
 
 function fakeSource(id: SourceId, label: string, impl?: (p: SourceSearchParams) => Promise<SourceResult>) {
   const search = vi.fn(impl ?? (async () => ({ totalCount: 1, items: [item(id, "1", `${label} 상품`)] })));
-  const source: Source = { id, label, sorts: COMMON_SORTS, maxPage: null, maxSize: 100, search };
+  const source: Source = { id, label, sorts: COMMON_SORTS, maxPage: null, search };
   return { source, search };
 }
 
@@ -97,17 +98,24 @@ describe("GET /search?sources=", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("sources 가 아무리 길어도 오류 응답이 커지지 않는다", async () => {
+    const res = await app.inject({ url: `/search?q=a&sources=${Array.from({ length: 3000 }, (_, i) => i).join(",")}` });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().issues).toHaveLength(1);
+  });
+
   it("size 가 100 을 넘으면 400", async () => {
     const res = await app.inject({ url: "/search?q=a&sources=musinsa&size=101" });
     expect(res.statusCode).toBe(400);
   });
 
-  it("brand 를 주면 [브랜드] 상품명 으로 판정해 거른다", async () => {
-    musinsa.search.mockResolvedValueOnce({
+  it.each(["musinsa", "29cm"] as const)("%s: brand 를 주면 [브랜드] 상품명 으로 판정해 거른다", async (id) => {
+    const source = id === "musinsa" ? musinsa : twentynine;
+    source.search.mockResolvedValueOnce({
       totalCount: 2,
-      items: [item("musinsa", "1", "맨투맨", "에이크미"), item("musinsa", "2", "[다른브랜드] 셔츠")],
+      items: [item(id, "1", "맨투맨", "에이크미"), item(id, "2", "[다른브랜드] 셔츠")],
     });
-    const body = (await app.inject({ url: "/search?q=a&sources=musinsa&brand=acme" })).json();
+    const body = (await app.inject({ url: `/search?q=a&sources=${id}&brand=acme` })).json();
     expect(body.brand).toBe("acme");
     expect(body.results[0].items.map((i: Item) => i.id)).toEqual(["1"]);
     expect(body.results[0].excludedCount).toBe(1);
@@ -137,6 +145,13 @@ describe("GET /search?sources=", () => {
     await app.inject({ url: "/search?q=a&sources=musinsa" });
     await app.inject({ url: "/search?q=a&sources=musinsa" });
     expect(musinsa.search).toHaveBeenCalledTimes(2);
+  });
+
+  it("페이지·개수·정렬이 다르면 캐시를 나눠 쓴다", async () => {
+    for (const extra of ["", "&page=2", "&size=5", "&sort=newest"]) {
+      await app.inject({ url: `/search?q=a&sources=thirtymall${extra}` });
+    }
+    expect(thirtymall.search).toHaveBeenCalledTimes(4);
   });
 });
 

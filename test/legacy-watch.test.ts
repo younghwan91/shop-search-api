@@ -50,7 +50,6 @@ describe("기존 감시(크론) 고정", () => {
       query: "에이크미",
       brand: compileBrands(example).acme,
       stateFile: join(dir, "seen.json"),
-      webhookUrl: WEBHOOK,
     };
     const client = new ShopbyClient(config, up.fetchImpl);
     const notify = (h: string, p: Parameters<typeof notifyDiscord>[2]) => notifyDiscord(WEBHOOK, h, p, { fetchImpl: up.fetchImpl });

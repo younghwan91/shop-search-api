@@ -1,4 +1,4 @@
-import { UpstreamError } from "../shopby.js";
+import { UpstreamError, requireArray } from "../upstream.js";
 import { fetchJson } from "./http.js";
 import { SourceError, type Item, type Source } from "./types.js";
 
@@ -48,7 +48,6 @@ export function twentynineSource(fetchImpl: typeof fetch = fetch): Source {
     label: "29CM",
     sorts: ["relevance"],
     maxPage: null,
-    maxSize: 100,
     async search({ q, sort, page, size }) {
       if (sort !== "relevance") throw new SourceError("unsupported_sort", "29cm supports relevance only");
       const url = new URL(SEARCH_URL);
@@ -56,10 +55,10 @@ export function twentynineSource(fetchImpl: typeof fetch = fetch): Source {
       url.searchParams.set("limit", String(size));
       url.searchParams.set("offset", String((page - 1) * size));
       const body = await fetchJson<TwentynineResponse>(url, {}, fetchImpl);
-      if (body.result !== "SUCCESS" || !body.data) {
-        throw new UpstreamError(502, `29cm: ${body.message ?? "unexpected response"}`);
+      if (body?.result !== "SUCCESS" || !body.data) {
+        throw new UpstreamError(502, `29cm: ${body?.message ?? "unexpected response"}`);
       }
-      return { totalCount: null, items: body.data.products.map(toItem) };
+      return { totalCount: null, items: requireArray(body.data.products, "29cm data.products").map(toItem) };
     },
   };
 }

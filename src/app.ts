@@ -5,9 +5,10 @@ import { loadBrands, matchesBrand, type Brands } from "./brands.js";
 import { TtlCache } from "./cache.js";
 import type { Config } from "./config.js";
 import { multiSearchQuery, searchSources } from "./multi-search.js";
-import { SORTS, ShopbyClient, UpstreamError, type FullSearchResult, type SearchResult, type Sort } from "./shopby.js";
+import { SORTS, ShopbyClient, type FullSearchResult, type SearchResult, type Sort } from "./shopby.js";
 import { defaultSources } from "./sources/index.js";
 import type { Source, SourceId, SourceResult } from "./sources/types.js";
+import { UpstreamError } from "./upstream.js";
 
 export function buildApp(
   config: Config,
@@ -15,22 +16,16 @@ export function buildApp(
   brands: Brands = loadBrands(),
   sources: Record<SourceId, Source> = defaultSources(client),
 ) {
-  const searchQuery = z.object({
-    q: z.string().trim().min(1, "q is required").max(100),
-    sort: z.enum(Object.keys(SORTS) as [Sort, ...Sort[]]).default("popular"),
-    brand: z
-      .string()
-      .refine((b) => Object.hasOwn(brands, b), "unknown brand")
-      .optional(),
-    page: z.coerce.number().int().min(1).max(500).default(1),
-    size: z.coerce.number().int().min(1).max(100).default(20),
-  });
+  const multiQuery = multiSearchQuery((b) => Object.hasOwn(brands, b));
+  const searchQuery = multiQuery
+    .omit({ sources: true })
+    .extend({ sort: z.enum(Object.keys(SORTS) as [Sort, ...Sort[]]).default("popular") });
   const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
   const searchCache = new TtlCache<SearchResult>(config.cacheTtlMs);
-  const allCache = new TtlCache<FullSearchResult>(config.cacheTtlMs);
+  // 항목 하나에 상품이 최대 1000개라 개수를 적게 둔다
+  const allCache = new TtlCache<FullSearchResult>(config.cacheTtlMs, 50);
   const keywordCache = new TtlCache<string[]>(config.cacheTtlMs * 5);
   const sourceCache = new TtlCache<SourceResult>(config.cacheTtlMs);
-  const multiQuery = multiSearchQuery((b) => Object.hasOwn(brands, b));
 
   app.register(rateLimit, { max: config.rateLimitPerMinute, timeWindow: "1 minute" });
 
@@ -51,7 +46,7 @@ export function buildApp(
   app.after((err) => {
     if (err) throw err;
 
-    app.get("/health", async () => ({ ok: true }));
+    app.get("/health", { config: { rateLimit: false } }, async () => ({ ok: true }));
 
     app.get("/search", async (req) => {
       if ((req.query as Record<string, unknown>).sources !== undefined) {

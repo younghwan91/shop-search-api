@@ -1,4 +1,5 @@
-import type { Config } from "./config.js";
+import type { ShopConfig } from "./config.js";
+import { getJson, requireArray } from "./upstream.js";
 
 /** 우리 API의 정렬 키 → Shopby order.by / order.direction */
 export const SORTS = {
@@ -95,20 +96,11 @@ export interface FullSearchResult {
   items: Product[];
 }
 
-export class UpstreamError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 type Fetch = typeof fetch;
 
 export class ShopbyClient {
   constructor(
-    private config: Pick<Config, "shopbyBaseUrl" | "shopbyClientId" | "thirtymallApiUrl">,
+    private config: ShopConfig,
     private fetchImpl: Fetch = fetch,
   ) {}
 
@@ -122,12 +114,13 @@ export class ShopbyClient {
     url.searchParams.set("pageSize", String(params.size));
     url.searchParams.set("filter.totalReviewCount", "true");
 
-    const body = await this.getJson<ShopbySearchResponse>(url, {
-      clientId: this.config.shopbyClientId,
-      version: "1.0",
-      platform: "PC",
-    });
+    const body = await getJson<ShopbySearchResponse>(
+      url,
+      { clientId: this.config.shopbyClientId, version: "1.0", platform: "PC" },
+      this.fetchImpl,
+    );
 
+    const items = requireArray(body?.items, "items").map(toProduct);
     return {
       query: params.q,
       correctedQuery: body.correctedKeyword ?? null,
@@ -135,7 +128,7 @@ export class ShopbyClient {
       size: params.size,
       totalCount: body.totalCount,
       pageCount: body.pageCount,
-      items: body.items.map(toProduct),
+      items,
     };
   }
 
@@ -155,25 +148,8 @@ export class ShopbyClient {
 
   async popularKeywords(): Promise<string[]> {
     const url = new URL("/keyword/popular", this.config.thirtymallApiUrl);
-    const body = await this.getJson<{ data: { keyword: string }[] }>(url, {});
-    return body.data.map((d) => d.keyword);
-  }
-
-  private async getJson<T>(url: URL, headers: Record<string, string>): Promise<T> {
-    let res: Response;
-    try {
-      res = await this.fetchImpl(url, {
-        headers: { Accept: "application/json", ...headers },
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch (err) {
-      throw new UpstreamError(504, `upstream request failed: ${(err as Error).message}`);
-    }
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new UpstreamError(502, `upstream ${res.status}: ${text.slice(0, 200)}`);
-    }
-    return (await res.json()) as T;
+    const body = await getJson<{ data: { keyword: string }[] }>(url, {}, this.fetchImpl);
+    return requireArray(body?.data, "data").map((d) => d.keyword);
   }
 }
 

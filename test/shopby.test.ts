@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { ShopbyClient, UpstreamError, toProduct } from "../src/shopby.js";
+import { ShopbyClient, toProduct } from "../src/shopby.js";
+import { UpstreamError } from "../src/upstream.js";
 import { shopbyProduct } from "./fixtures.js";
 
 const config = {
@@ -87,5 +88,15 @@ describe("ShopbyClient.searchAll", () => {
     const res = await new ShopbyClient(config, fetchMock as unknown as typeof fetch).searchAll("fkaus", "newest");
     expect(res.items.map((p) => p.id)).toEqual([3, 2, 1]);
     expect(res.correctedQuery).toBe("라면");
+  });
+
+  it("100개씩 10페이지까지만 받는다", async () => {
+    const fetchMock = vi.fn(async (url: URL) => {
+      const productNo = Number(url.searchParams.get("pageNumber"));
+      return Response.json({ totalCount: 1200, pageCount: 12, items: [shopbyProduct({ productNo })], correctedKeyword: null });
+    });
+    const res = await new ShopbyClient(config, fetchMock as unknown as typeof fetch).searchAll("a", "newest");
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect(res.items).toHaveLength(10);
   });
 });
