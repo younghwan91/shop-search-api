@@ -18,8 +18,8 @@ const num = (def: number, min: number, max = Number.MAX_SAFE_INTEGER) => z.coerc
 
 const shopSchema = z.object({
   SHOPBY_CLIENT_ID: z.string().default("UoI6WXPCVmuu7u/mv6tH2g=="),
-  SHOPBY_BASE_URL: z.string().url().default("https://shop-api.e-ncp.com"),
-  THIRTYMALL_API_URL: z.string().url().default("https://api.thirtymall.com"),
+  SHOPBY_BASE_URL: z.url().default("https://shop-api.e-ncp.com"),
+  THIRTYMALL_API_URL: z.url().default("https://api.thirtymall.com"),
 });
 
 const serverSchema = z.object({
